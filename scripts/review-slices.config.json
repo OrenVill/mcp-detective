@@ -1,0 +1,771 @@
+{
+  "version": 1,
+  "recommendedContextTokens": 16000,
+  "publicRepoUrl": "https://github.com/OrenVill/mcp-detective.git",
+  "waves": {
+    "W0": "Threat model and boundaries",
+    "W1": "Node local attack surface (server, proxies, bridges, disk)",
+    "W2": "Electron main process and IPC",
+    "W3": "Renderer host seam and MCP client",
+    "W4": "Vault, secrets, OAuth client",
+    "W5": "Untrusted content, discovery, reverse MCP",
+    "W6": "Agent Chat engine and trust libraries",
+    "W7": "UI components and App state",
+    "W8": "Playwright alignment (release + electron)"
+  },
+  "slices": [
+    {
+      "id": "R00",
+      "title": "Threat model and architecture map",
+      "wave": "W0",
+      "summary": "Read project boundaries before code: where RCE, open proxy, IPC escalation, and XSS can occur.",
+      "securityLenses": ["End-to-end escalation paths", "Three shipping surfaces (browser, CLI, Electron)"],
+      "edgeCases": ["Assumptions that contradict CLAUDE.md server-side rules"],
+      "playwright": [],
+      "include": {
+        "paths": ["CLAUDE.md", "README.md"]
+      }
+    },
+    {
+      "id": "R01",
+      "title": "Request provenance gate",
+      "wave": "W1",
+      "summary": "Every local interceptor must pass request-guard before dispatch.",
+      "securityLenses": ["Missing Origin / Sec-Fetch-Site", "Host pinning and allowed host lists"],
+      "edgeCases": ["Non-browser clients", "IP literal Host headers"],
+      "playwright": ["tests/release/28-untrusted-content.spec.ts"],
+      "include": {
+        "paths": ["request-guard.js", "request-guard.d.ts", "request-guard.test.js"]
+      }
+    },
+    {
+      "id": "R02",
+      "title": "Content Security Policy",
+      "wave": "W1",
+      "summary": "CSP header for app HTML; backstop behind markdown and previews.",
+      "securityLenses": ["script-src", "frame ancestors"],
+      "edgeCases": ["Dev server HMR vs production header-only CSP"],
+      "playwright": ["tests/release/28-untrusted-content.spec.ts"],
+      "include": {
+        "paths": [
+          "content-security-policy.js",
+          "content-security-policy.d.ts",
+          "content-security-policy.test.js"
+        ]
+      }
+    },
+    {
+      "id": "R03",
+      "title": "Static server and intercept dispatch",
+      "wave": "W1",
+      "summary": "server.js serves dist and routes guarded local endpoints.",
+      "securityLenses": ["Guard applied once", "No bypass paths"],
+      "edgeCases": ["SPA fallback serving wrong MIME", "Cache on HTML"],
+      "playwright": ["tests/release/28-untrusted-content.spec.ts"],
+      "include": {
+        "paths": ["server.js", "vite.config.ts"]
+      }
+    },
+    {
+      "id": "R04",
+      "title": "MCP and OAuth HTTP proxies",
+      "wave": "W1",
+      "summary": "Browser MCP proxy and OAuth proxy; must not become open proxies.",
+      "securityLenses": ["No reflected CORS", "TLS waiver scope", "Target allowlists"],
+      "edgeCases": ["Drift vs electron/ipc oauth and llm handlers"],
+      "playwright": ["tests/release/29-self-signed-tls.spec.ts", "tests/release/34-mcp-oauth.spec.ts"],
+      "include": {
+        "paths": [
+          "proxy.js",
+          "proxy.d.ts",
+          "proxy.test.js",
+          "mcp-oauth-proxy.js",
+          "mcp-oauth-proxy.d.ts",
+          "mcp-oauth-proxy.test.js",
+          "mcp-oauth-targets.js",
+          "mcp-oauth-targets.test.js"
+        ]
+      }
+    },
+    {
+      "id": "R05",
+      "title": "Stdio bridge (subprocess spawn)",
+      "wave": "W1",
+      "summary": "stdio-bridge spawns MCP servers for the browser build; highest RCE risk.",
+      "securityLenses": ["POST /start requires JSON", "request-guard on all routes"],
+      "edgeCases": ["CORS simple request", "Session teardown", "Argv/env injection"],
+      "playwright": ["tests/release/22-stdio-transport.spec.ts"],
+      "include": {
+        "paths": ["stdio-bridge.js", "stdio-bridge.d.ts", "stdio-bridge.test.js"]
+      }
+    },
+    {
+      "id": "R06",
+      "title": "LLM proxy and provider allowlist",
+      "wave": "W1",
+      "summary": "Agent Chat provider forwarding for the browser build.",
+      "securityLenses": ["Path allowlist", "No request/response body logging"],
+      "edgeCases": ["Provider name spoofing", "Cross-origin denial"],
+      "playwright": ["tests/release/26-agent-chat.spec.ts"],
+      "include": {
+        "paths": [
+          "llm-proxy.js",
+          "llm-proxy.d.ts",
+          "llm-proxy.test.js",
+          "llm-targets.js",
+          "llm-targets.d.ts"
+        ]
+      }
+    },
+    {
+      "id": "R07",
+      "title": "Data directory and file handlers",
+      "wave": "W1",
+      "summary": "Paths, migrations, vault blob, gzipped app data, CLI daemon lock.",
+      "securityLenses": ["File permissions 0600/0700", "Path traversal"],
+      "edgeCases": ["CLI + desktop concurrent write", "Legacy dir migration"],
+      "playwright": ["tests/release/27-stored-secrets.spec.ts"],
+      "include": {
+        "paths": [
+          "data-dir.js",
+          "data-dir.test.js",
+          "vault-file-handler.js",
+          "vault-file-handler.d.ts",
+          "app-data-handler.js",
+          "app-data-handler.d.ts",
+          "daemon-lock.js",
+          "daemon-lock.test.js"
+        ]
+      }
+    },
+    {
+      "id": "R08",
+      "title": "IPC channels and sender guard",
+      "wave": "W2",
+      "summary": "Contract and renderer origin checks for every IPC invoke.",
+      "securityLenses": ["senderGuard on all handlers", "Channel surface area"],
+      "edgeCases": ["Sandbox bypass via custom protocol"],
+      "playwright": ["tests/electron/01-launch.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/ipc/channels.js",
+          "electron/ipc/channels.test.js",
+          "electron/ipc/senderGuard.js",
+          "electron/ipc/senderGuard.test.js",
+          "electron/preload.cjs"
+        ]
+      }
+    },
+    {
+      "id": "R09",
+      "title": "Electron MCP sessions and TLS",
+      "wave": "W2",
+      "summary": "Main-process MCP SDK wiring, spawn validation, self-signed fetch.",
+      "securityLenses": ["Spawn payload shape", "Single-host insecure TLS"],
+      "edgeCases": ["Loader env vars refused", "Session recovery"],
+      "playwright": ["tests/electron/09-self-signed-tls.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/mcp/sessions.js",
+          "electron/mcp/sessions.test.js",
+          "electron/mcp/insecureFetch.js",
+          "electron/mcp/insecureFetch.test.js",
+          "electron/mcp/sessionRecovery.js"
+        ]
+      }
+    },
+    {
+      "id": "R10",
+      "title": "IPC MCP reverse and OAuth handlers",
+      "wave": "W2",
+      "summary": "Renderer-initiated MCP, reverse bridge, OAuth over IPC.",
+      "securityLenses": ["Argument validation", "No arbitrary fetch from IPC"],
+      "edgeCases": ["Reverse handler authorization"],
+      "playwright": ["tests/release/33-mcp-reverse-requests.spec.ts", "tests/release/34-mcp-oauth.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/ipc/mcpHandlers.js",
+          "electron/ipc/reverseHandlers.js",
+          "electron/ipc/oauthHandlers.js"
+        ]
+      }
+    },
+    {
+      "id": "R11",
+      "title": "IPC LLM and native handlers",
+      "wave": "W2",
+      "summary": "Provider fetch from main; native save dialogs and filesystem touches.",
+      "securityLenses": ["llm-targets parity with llm-proxy", "Paths from dialogs only"],
+      "edgeCases": ["Error envelopes vs thrown exceptions"],
+      "playwright": ["tests/electron/08-agent-chat.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/ipc/llmHandlers.js",
+          "electron/ipc/llmHandlers.test.js",
+          "electron/ipc/nativeHandlers.js"
+        ]
+      }
+    },
+    {
+      "id": "R12",
+      "title": "IPC window and update handlers",
+      "wave": "W2",
+      "summary": "Frameless window controls and update notifier IPC.",
+      "securityLenses": ["No remote navigation hooks"],
+      "edgeCases": ["app.getVersion vs resolveCurrentVersion"],
+      "playwright": ["tests/electron/07-updates.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/ipc/windowHandlers.js",
+          "electron/ipc/windowHandlers.test.js",
+          "electron/ipc/updateHandlers.js"
+        ]
+      }
+    },
+    {
+      "id": "R13",
+      "title": "Electron shell protocol and links",
+      "wave": "W2",
+      "summary": "app:// handler, external link policy, window/menu hardening.",
+      "securityLenses": ["http(s) only external", "Reload chords swallowed"],
+      "edgeCases": ["Packaged import allowlist regressions"],
+      "playwright": ["tests/electron/05-app-chrome.spec.ts"],
+      "include": {
+        "paths": [
+          "electron/main.js",
+          "electron/window.js",
+          "electron/protocol.js",
+          "electron/protocol.test.js",
+          "electron/externalLinks.js",
+          "electron/externalLinks.test.js",
+          "electron/menu.js",
+          "electron/menu.test.js",
+          "scripts/check-packaged-imports.mjs"
+        ]
+      }
+    },
+    {
+      "id": "R14",
+      "title": "Host seam types and detection",
+      "wave": "W3",
+      "summary": "getHost() and interface parity between browser and Electron.",
+      "securityLenses": ["New capability missing on one host"],
+      "edgeCases": ["window.mcpDetective detection timing"],
+      "playwright": [],
+      "include": {
+        "paths": [
+          "src/lib/host/index.ts",
+          "src/lib/host/index.test.ts",
+          "src/lib/host/types.ts"
+        ]
+      }
+    },
+    {
+      "id": "R15",
+      "title": "Browser host MCP and OAuth",
+      "wave": "W3",
+      "summary": "Renderer MCP transport via proxy and OAuth browser bridge.",
+      "securityLenses": ["Credentials on wire", "Same-origin proxy only"],
+      "edgeCases": ["Self-signed flag per server"],
+      "playwright": ["tests/release/05-live-fixture-server.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/host/browser/mcpBrowser.ts",
+          "src/lib/host/browser/mcpBrowser.test.ts",
+          "src/lib/host/browser/oauthBrowser.ts",
+          "src/lib/host/browser/index.ts"
+        ]
+      }
+    },
+    {
+      "id": "R16",
+      "title": "Browser host secrets files LLM updates",
+      "wave": "W3",
+      "summary": "Local interceptors for vault, app data, LLM proxy from renderer.",
+      "securityLenses": ["/__vault_storage", "/__app_data", "/__llm_proxy"],
+      "edgeCases": ["localStorage fallback sensitivity"],
+      "playwright": ["tests/release/27-stored-secrets.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/host/browser/secretsBrowser.ts",
+          "src/lib/host/browser/filesBrowser.ts",
+          "src/lib/host/browser/filesBrowser.test.ts",
+          "src/lib/host/browser/llmBrowser.ts",
+          "src/lib/host/browser/llmBrowser.test.ts",
+          "src/lib/host/browser/updatesBrowser.ts",
+          "src/lib/host/browser/updatesBrowser.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R17",
+      "title": "Electron host bridge implementations",
+      "wave": "W3",
+      "summary": "Preload-forwarded host groups in the renderer.",
+      "securityLenses": ["IPC argument shapes"],
+      "edgeCases": ["Reverse electron paths"],
+      "playwright": ["tests/electron/02-http-direct.spec.ts", "tests/electron/03-stdio-direct.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/host/electron/index.ts",
+          "src/lib/host/electron/mcpElectron.ts",
+          "src/lib/host/electron/mcpElectron.test.ts",
+          "src/lib/host/electron/secretsElectron.ts",
+          "src/lib/host/electron/secretsElectron.test.ts",
+          "src/lib/host/electron/filesElectron.ts",
+          "src/lib/host/electron/llmElectron.ts",
+          "src/lib/host/electron/llmElectron.test.ts",
+          "src/lib/host/electron/oauthElectron.ts",
+          "src/lib/host/electron/reverseElectron.ts",
+          "src/lib/host/electron/updatesElectron.ts"
+        ]
+      }
+    },
+    {
+      "id": "R18",
+      "title": "MCP client facade and protocol trace",
+      "wave": "W3",
+      "summary": "Public MCP API, tracing, diff; auth material redaction.",
+      "securityLenses": ["Redaction key list", "Trace not persisted"],
+      "edgeCases": ["200 event ring buffer edge"],
+      "playwright": ["tests/release/15-protocol-inspector.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/mcpClient.ts",
+          "src/lib/mcpClient.test.ts",
+          "src/lib/protocolTrace.ts",
+          "src/lib/protocolTrace.test.ts",
+          "src/lib/protocolDiff.ts",
+          "src/lib/protocolDiff.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R19",
+      "title": "Encrypted vault",
+      "wave": "W4",
+      "summary": "Web Crypto vault: PBKDF2, AES-GCM, IndexedDB and file persistence.",
+      "securityLenses": ["No plaintext credentials", "Iteration counts"],
+      "edgeCases": ["Legacy IDB names", "LEGACY_SERVERS_STORAGE_KEY read-only"],
+      "playwright": ["tests/release/27-stored-secrets.spec.ts"],
+      "include": {
+        "globs": ["src/lib/vault/*.ts"]
+      }
+    },
+    {
+      "id": "R20",
+      "title": "App data and secret field markers",
+      "wave": "W4",
+      "summary": "Bookmarks/history/journals persistence and edit-form secret masks.",
+      "securityLenses": ["SECRET_MASK never raw in DOM"],
+      "edgeCases": ["PRE_RENAME_KEYS read-only migration"],
+      "playwright": ["tests/release/09-bookmarks.spec.ts", "tests/release/27-stored-secrets.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/appData.ts",
+          "src/lib/appData.test.ts",
+          "src/lib/storage.ts",
+          "src/lib/secretFields.ts",
+          "src/lib/secretFields.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R21",
+      "title": "MCP OAuth client library",
+      "wave": "W4",
+      "summary": "OAuth for MCP servers in the renderer with refresh discipline.",
+      "securityLenses": ["Token storage in vault", "Refresh races"],
+      "edgeCases": ["fetchBridge vs main process"],
+      "playwright": ["tests/release/34-mcp-oauth.spec.ts"],
+      "include": {
+        "globs": ["src/lib/mcpOAuth/*.ts"]
+      }
+    },
+    {
+      "id": "R22",
+      "title": "Markdown and inert HTML preview",
+      "wave": "W5",
+      "summary": "Untrusted server text to HTML; sandboxed HTML resources.",
+      "securityLenses": ["URL scheme allowlist", "No allow-scripts on iframe"],
+      "edgeCases": ["Markdown raw HTML escape"],
+      "playwright": ["tests/release/28-untrusted-content.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/markdown.ts",
+          "src/lib/markdown.test.ts",
+          "src/components/InertHtmlPreview.tsx",
+          "src/components/MarkdownPreview.tsx",
+          "src/components/HighlightedText.tsx"
+        ]
+      }
+    },
+    {
+      "id": "R23",
+      "title": "Schema forms and secret inputs",
+      "wave": "W5",
+      "summary": "JSON Schema driven tool forms and credential UI.",
+      "securityLenses": ["Large schema DoS", "JSON field parsing"],
+      "edgeCases": ["Enum and nested object edge cases"],
+      "playwright": ["tests/release/06-tool-forms.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/SchemaForm.tsx",
+          "src/components/SecretInput.tsx",
+          "src/lib/stdioParse.ts",
+          "src/lib/stdioParse.test.ts",
+          "src/lib/stdioSession.ts",
+          "src/lib/stdioSession.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R24",
+      "title": "Meta-tool discovery engine",
+      "wave": "W5",
+      "summary": "Discovers tools via meta-tool strategies; invokes untrusted tools.",
+      "securityLenses": ["Invocation of attacker tools", "Parser robustness"],
+      "edgeCases": ["Dedup and name collisions"],
+      "playwright": ["tests/release/12-meta-tool-discovery.spec.ts"],
+      "include": {
+        "globs": ["src/lib/discovery/**/*.ts"]
+      }
+    },
+    {
+      "id": "R25",
+      "title": "Reverse MCP bridge",
+      "wave": "W5",
+      "summary": "Reverse requests from MCP servers to the app host.",
+      "securityLenses": ["Who may initiate reverse calls"],
+      "edgeCases": ["Session id guessing"],
+      "playwright": ["tests/release/33-mcp-reverse-requests.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/mcpReverseHandlers.ts",
+          "src/lib/mcpReverseRequests.ts",
+          "src/lib/mcpReverseRequests.test.ts",
+          "src/lib/mcpRoots.ts",
+          "mcp/reverseBridge.js",
+          "mcp/reverseBridge.test.js",
+          "mcp/reverseHandlers.js",
+          "mcp/sessions.js",
+          "mcp/sessions.test.js"
+        ]
+      }
+    },
+    {
+      "id": "R26",
+      "title": "Agent loop gating and tool catalog",
+      "wave": "W6",
+      "summary": "Model-tool cycle; denials returned to model; permission gating.",
+      "securityLenses": ["Approval bypass", "Cross-server tool name collisions"],
+      "edgeCases": ["Retry history drops incomplete tool turns"],
+      "playwright": ["tests/release/26-agent-chat.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/agent/loop.ts",
+          "src/lib/agent/loop.test.ts",
+          "src/lib/agent/gating.ts",
+          "src/lib/agent/gating.test.ts",
+          "src/lib/agent/retry.ts",
+          "src/lib/agent/retry.test.ts",
+          "src/lib/agent/toolCatalog.ts",
+          "src/lib/agent/toolCatalog.test.ts",
+          "src/lib/agent/types.ts"
+        ]
+      }
+    },
+    {
+      "id": "R27",
+      "title": "Agent LLM provider adapters",
+      "wave": "W6",
+      "summary": "Wire format builders and stream parsers per vendor.",
+      "securityLenses": ["Malformed stream handling"],
+      "edgeCases": ["Provider-specific error bodies"],
+      "playwright": ["tests/release/26-agent-chat.spec.ts"],
+      "include": {
+        "globs": ["src/lib/agent/providers/*.ts"]
+      }
+    },
+    {
+      "id": "R28",
+      "title": "Agent sessions persistence and export",
+      "wave": "W6",
+      "summary": "Chat slots, bounded transcript tail, run summaries.",
+      "securityLenses": ["Sensitive MCP output in persisted tail"],
+      "edgeCases": ["Slot migration", "Export redaction"],
+      "playwright": ["tests/release/26-agent-chat.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/agent/chatSessions.ts",
+          "src/lib/agent/chatSessions.test.ts",
+          "src/lib/agent/chatSlotPersist.ts",
+          "src/lib/agent/chatSlotPersist.test.ts",
+          "src/lib/agent/chatExport.ts",
+          "src/lib/agent/chatExport.test.ts",
+          "src/lib/agent/agentRunStore.ts",
+          "src/lib/agent/agentRunStore.test.ts",
+          "src/lib/agent/observations.ts",
+          "src/lib/agent/observations.test.ts",
+          "src/components/useAgentRun.ts"
+        ]
+      }
+    },
+    {
+      "id": "R29",
+      "title": "Trust evaluators core libraries",
+      "wave": "W6",
+      "summary": "Permission surface, injection scan, observation journal.",
+      "securityLenses": ["Heuristic bypass", "Export markdown injection"],
+      "edgeCases": ["False negatives on encoded tool names"],
+      "playwright": ["tests/release/23-trust-evaluators.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/permissionSurfaceAudit.ts",
+          "src/lib/permissionSurfaceAudit.test.ts",
+          "src/lib/promptInjectionScan.ts",
+          "src/lib/promptInjectionScan.test.ts",
+          "src/lib/observationJournal.ts",
+          "src/lib/observationJournal.test.ts",
+          "src/lib/observationJournalStore.ts"
+        ]
+      }
+    },
+    {
+      "id": "R30",
+      "title": "Agent readiness and contract drift",
+      "wave": "W6",
+      "summary": "Heuristic scoring and contract drift detection vs live tools.",
+      "securityLenses": ["Score not interpreted as safety pass"],
+      "edgeCases": ["Stale tool list vs drift report"],
+      "playwright": ["tests/release/18-agent-readiness.spec.ts", "tests/release/32-contract-drift.spec.ts"],
+      "include": {
+        "paths": [
+          "src/lib/agentReadiness.ts",
+          "src/lib/agentReadiness.test.ts",
+          "src/lib/agentReadinessMarkdown.ts",
+          "src/lib/contractDrift.ts",
+          "src/lib/contractDrift.test.ts",
+          "src/components/ContractDriftPanel.tsx",
+          "src/components/AgentReadinessPanel.tsx"
+        ]
+      }
+    },
+    {
+      "id": "R31",
+      "title": "Replay scenario import export",
+      "wave": "W6",
+      "summary": "Captured calls, scenarios, client config import/export.",
+      "securityLenses": ["Malicious JSON import", "Secrets in export"],
+      "edgeCases": ["Prototype pollution via import"],
+      "playwright": [
+        "tests/release/11-export.spec.ts",
+        "tests/release/19-client-config-export.spec.ts",
+        "tests/release/31-client-config-import.spec.ts"
+      ],
+      "include": {
+        "paths": [
+          "src/lib/replaySuites.ts",
+          "src/lib/replaySuites.test.ts",
+          "src/lib/replaySuiteSession.ts",
+          "src/lib/replaySuiteSession.test.ts",
+          "src/lib/scenarioRunner.ts",
+          "src/lib/scenarioRunner.test.ts",
+          "src/lib/scenarioFile.ts",
+          "src/lib/scenarioFile.test.ts",
+          "src/lib/clientConfigExport.ts",
+          "src/lib/clientConfigExport.test.ts",
+          "src/lib/clientConfigImport.ts",
+          "src/lib/clientConfigImport.test.ts",
+          "src/lib/export.ts"
+        ]
+      }
+    },
+    {
+      "id": "R32",
+      "title": "UI server connection and forms",
+      "wave": "W7",
+      "summary": "Add/edit servers, roots, connection errors, vault chrome.",
+      "securityLenses": ["Credentials in edit UI", "TLS checkbox wiring"],
+      "edgeCases": ["Proxy toggle vs transport"],
+      "playwright": ["tests/release/02-add-server.spec.ts", "tests/release/03-connection-error.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/ServerList.tsx",
+          "src/components/ServerFormDialog.tsx",
+          "src/components/McpRootsEditor.tsx",
+          "src/components/DiscoveryHeader.tsx",
+          "src/lib/connectionErrorMessage.ts",
+          "src/lib/connectionErrorMessage.test.ts",
+          "src/components/VaultSetup.tsx",
+          "src/components/VaultUnlock.tsx",
+          "src/components/VaultLockButton.tsx"
+        ]
+      }
+    },
+    {
+      "id": "R33",
+      "title": "UI tools resources prompts results",
+      "wave": "W7",
+      "summary": "Rendering untrusted tool output and resource bodies.",
+      "securityLenses": ["Result pane MIME handling", "Resource URI schemes"],
+      "edgeCases": ["Large binary / image exfil UI"],
+      "playwright": ["tests/release/06-tool-forms.spec.ts", "tests/release/07-result-pane.spec.ts", "tests/release/13-resources.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/ToolList.tsx",
+          "src/components/ToolDetail.tsx",
+          "src/components/ResultPane.tsx",
+          "src/components/ResourceList.tsx",
+          "src/components/ResourceDetail.tsx",
+          "src/components/PromptList.tsx",
+          "src/components/PromptDetail.tsx",
+          "src/lib/uriTemplate.ts",
+          "src/lib/uriTemplate.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R34a",
+      "title": "UI DevTools inspector and schema",
+      "wave": "W7",
+      "summary": "Protocol Inspector and Schema Lab panels.",
+      "securityLenses": ["Trace display redaction"],
+      "edgeCases": ["Copy JSON-RPC payloads"],
+      "playwright": ["tests/release/15-protocol-inspector.spec.ts", "tests/release/17-schema-lab.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/DevToolsModal.tsx",
+          "src/components/ProtocolInspectorPanel.tsx",
+          "src/components/SchemaLabPanel.tsx",
+          "src/components/useProtocolTraces.ts",
+          "src/lib/schemaLab.ts",
+          "src/lib/schemaLab.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "R34b",
+      "title": "UI DevTools replay and trust panels",
+      "wave": "W7",
+      "summary": "Replay suites and trust evaluator tabs.",
+      "securityLenses": ["Replay of dangerous tools"],
+      "edgeCases": ["Diff view on large payloads"],
+      "playwright": ["tests/release/16-replay-suites.spec.ts", "tests/release/23-trust-evaluators.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/ReplaySuitesPanel.tsx",
+          "src/components/PermissionSurfacePanel.tsx",
+          "src/components/PromptInjectionPanel.tsx",
+          "src/components/ObservationJournalPanel.tsx"
+        ]
+      }
+    },
+    {
+      "id": "R35",
+      "title": "UI Agent Chat overlay",
+      "wave": "W7",
+      "summary": "Agent chat UI, approvals, transcript recording.",
+      "securityLenses": ["Approval gate bypass", "Deny reason propagation"],
+      "edgeCases": ["Capture to replay suite"],
+      "playwright": ["tests/release/26-agent-chat.spec.ts"],
+      "include": {
+        "paths": [
+          "src/components/AgentChatPanel.tsx",
+          "src/components/AgentModelPicker.tsx",
+          "src/components/AgentTranscript.tsx",
+          "src/components/ToolCallApproval.tsx"
+        ]
+      }
+    },
+    {
+      "id": "R36a",
+      "title": "App state part 1",
+      "wave": "W7",
+      "summary": "App.tsx lines 1–400: bootstrap and server state.",
+      "securityLenses": ["State holding secret markers"],
+      "edgeCases": ["Effect ordering on vault lock"],
+      "playwright": ["tests/release/01-initial-load.spec.ts"],
+      "include": {
+        "partials": [{ "path": "src/App.tsx", "startLine": 1, "endLine": 400 }]
+      }
+    },
+    {
+      "id": "R36b",
+      "title": "App state part 2",
+      "wave": "W7",
+      "summary": "App.tsx lines 401–800: tools, calls, overlays.",
+      "securityLenses": ["Unhandled errors leaking secrets"],
+      "edgeCases": ["Concurrent server operations"],
+      "playwright": [],
+      "include": {
+        "partials": [{ "path": "src/App.tsx", "startLine": 401, "endLine": 800 }]
+      }
+    },
+    {
+      "id": "R36c",
+      "title": "App state part 3",
+      "wave": "W7",
+      "summary": "App.tsx lines 801–end: persistence hooks and layout.",
+      "securityLenses": ["Export/import paths"],
+      "edgeCases": ["Modal stacking"],
+      "playwright": [],
+      "include": {
+        "partials": [{ "path": "src/App.tsx", "startLine": 801, "endLine": null }]
+      }
+    },
+    {
+      "id": "R37",
+      "title": "Playwright release security specs",
+      "wave": "W8",
+      "summary": "End-to-end tests for guards, secrets, TLS, untrusted content.",
+      "securityLenses": ["helpers.ts Origin header", "Assertions match fail-closed policy"],
+      "edgeCases": ["Node-side calls without browser headers"],
+      "playwright": [],
+      "include": {
+        "paths": [
+          "tests/release/helpers.ts",
+          "tests/release/22-stdio-transport.spec.ts",
+          "tests/release/27-stored-secrets.spec.ts",
+          "tests/release/28-untrusted-content.spec.ts",
+          "tests/release/29-self-signed-tls.spec.ts"
+        ]
+      }
+    },
+    {
+      "id": "R38",
+      "title": "Playwright agent oauth drift specs",
+      "wave": "W8",
+      "summary": "Agent Chat, OAuth, reverse, contract drift release coverage.",
+      "securityLenses": ["Fixture LLM not reaching real providers"],
+      "edgeCases": ["Flaky timing on approval UI"],
+      "playwright": [],
+      "include": {
+        "paths": [
+          "tests/release/26-agent-chat.spec.ts",
+          "tests/release/32-contract-drift.spec.ts",
+          "tests/release/33-mcp-reverse-requests.spec.ts",
+          "tests/release/34-mcp-oauth.spec.ts"
+        ]
+      }
+    },
+    {
+      "id": "R39",
+      "title": "Playwright electron security specs",
+      "wave": "W8",
+      "summary": "Packaged app: IPC, persistence, TLS, agent from main.",
+      "securityLenses": ["nodeIntegration off", "Real filesystem paths in tests"],
+      "edgeCases": ["xvfb-only failures"],
+      "playwright": [],
+      "include": {
+        "paths": [
+          "tests/electron/01-launch.spec.ts",
+          "tests/electron/04-native-persistence.spec.ts",
+          "tests/electron/08-agent-chat.spec.ts",
+          "tests/electron/09-self-signed-tls.spec.ts",
+          "playwright.electron.config.ts"
+        ]
+      }
+    }
+  ]
+}

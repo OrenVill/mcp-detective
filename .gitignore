@@ -56,3 +56,6 @@ _README.github.md
 # Browser-automation scratch (Playwright MCP snapshots, console logs, screenshots)
 .playwright-mcp/
 .npm-pack-inspect/
+
+# Generated local review packets (scripts/export-review-slices.mjs)
+/review-packets/

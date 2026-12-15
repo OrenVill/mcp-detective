@@ -70,6 +70,8 @@
     "package": "npm run build && electron-builder --publish never",
     "package:dir": "npm run build && electron-builder --dir --publish never",
     "package:linux": "npm run build && electron-builder --linux --publish never",
+    "review:packets": "node scripts/export-review-slices.mjs export --all --out review-packets",
+    "review:packets:list": "node scripts/export-review-slices.mjs list",
     "prepublishOnly": "cp README.md _README.github.md && cp README.npm.md README.md",
     "postpublish": "mv _README.github.md README.md"
   },
