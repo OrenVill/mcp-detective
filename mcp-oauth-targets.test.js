@@ -27,4 +27,10 @@ describe('isAllowedOAuthTarget', () => {
       ),
     ).toBe(true);
   });
+
+  it('rejects arbitrary MCP or API paths (SSRF hardening)', () => {
+    expect(isAllowedOAuthTarget(new URL('http://127.0.0.1:9/mcp'))).toBe(false);
+    expect(isAllowedOAuthTarget(new URL('https://evil.example/admin/secrets'))).toBe(false);
+    expect(isAllowedOAuthTarget(new URL('https://metadata.internal/'))).toBe(false);
+  });
 });
