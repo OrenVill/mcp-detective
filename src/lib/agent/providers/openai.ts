@@ -70,6 +70,16 @@ function authHeaders(config: LlmConfig): Record<string, string> {
   return { ...headers, ...(config.extraHeaders ?? {}) };
 }
 
+const MAX_TOOL_CALL_ARGS_CHARS = 512_000;
+
+function extractProviderErrorMessage(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const err = (payload as { error?: unknown }).error;
+  if (!err || typeof err !== 'object') return null;
+  const message = (err as { message?: unknown }).message;
+  return typeof message === 'string' && message.trim() ? message.trim() : 'Provider returned an error';
+}
+
 function createParser(): LlmStreamParser {
   let buffer = '';
   let text = '';
@@ -98,6 +108,10 @@ function createParser(): LlmStreamParser {
     } catch {
       return [];
     }
+    const providerError = extractProviderErrorMessage(parsed);
+    if (providerError) {
+      throw new Error(providerError);
+    }
     const delta = (parsed as { choices?: { delta?: Record<string, unknown> }[] })?.choices?.[0]
       ?.delta;
     if (!delta) return [];
@@ -118,7 +132,12 @@ function createParser(): LlmStreamParser {
       const entry = calls.get(index) ?? { id: '', name: '', args: '' };
       if (fragment.id) entry.id = fragment.id;
       if (fragment.function?.name) entry.name += fragment.function.name;
-      if (fragment.function?.arguments) entry.args += fragment.function.arguments;
+      if (fragment.function?.arguments) {
+        entry.args += fragment.function.arguments;
+        if (entry.args.length > MAX_TOOL_CALL_ARGS_CHARS) {
+          throw new Error('Tool call arguments exceeded the maximum allowed size');
+        }
+      }
       calls.set(index, entry);
     }
     return events;
@@ -139,6 +158,16 @@ function createParser(): LlmStreamParser {
       return events;
     },
     end(): LlmStreamEvent[] {
+      const tail = buffer.trim();
+      if (!finished && tail && !tail.includes('data:')) {
+        try {
+          const parsed = JSON.parse(tail) as unknown;
+          const providerError = extractProviderErrorMessage(parsed);
+          if (providerError) throw new Error(providerError);
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+        }
+      }
       // Some servers close the connection instead of sending [DONE].
       return finished ? [] : [finalEvent()];
     },

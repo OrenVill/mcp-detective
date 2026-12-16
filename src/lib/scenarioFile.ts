@@ -1,4 +1,6 @@
+import { redactSensitiveValue } from './agent/sensitiveRedaction';
 import { isKeptSecret } from './secretFields';
+import { stripDangerousKeys } from './safeJson';
 import type { Scenario, ScenarioStep } from './scenarioRunner';
 
 export const SCENARIO_FILE_FORMAT = 'mcp-detective-scenario' as const;
@@ -101,12 +103,19 @@ export function buildScenarioFile(
     ...scenario,
     steps: scenario.steps.map((s) => enrichStepWithServerName(s, servers)),
   };
+  const redacted: Scenario = {
+    ...enriched,
+    steps: enriched.steps.map((step) => ({
+      ...step,
+      args: redactSensitiveValue(step.args) as Record<string, unknown>,
+    })),
+  };
   return {
     format: SCENARIO_FILE_FORMAT,
     version: SCENARIO_FILE_VERSION,
     exportedAt: Date.now(),
-    scenario: enriched,
-    serverNames: buildServerNamesMap(enriched, servers),
+    scenario: redacted,
+    serverNames: buildServerNamesMap(redacted, servers),
   };
 }
 
@@ -126,7 +135,7 @@ export function parseScenarioFileJson(
 ): { ok: true; file: ScenarioFileV1 } | { ok: false; error: ScenarioFileParseError } {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text) as unknown;
+    parsed = stripDangerousKeys(JSON.parse(text) as unknown);
   } catch (err) {
     return {
       ok: false,

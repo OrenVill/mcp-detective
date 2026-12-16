@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { CHANNELS, fail, ok } from './channels.js';
 import { UNTRUSTED_SENDER_CODE, isTrustedSender } from './senderGuard.js';
 
@@ -51,8 +51,9 @@ export function registerNativeHandlers({ secrets, appData, getWindow }) {
         : mimeType === 'text/markdown'
           ? [{ name: 'Markdown', extensions: ['md'] }]
           : undefined;
+    const safeName = basename(String(filename ?? 'export.txt'));
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      defaultPath: filename,
+      defaultPath: safeName,
       ...(filters ? { filters } : {}),
     });
     if (canceled || !filePath) return null;

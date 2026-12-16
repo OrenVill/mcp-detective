@@ -175,6 +175,15 @@ describe('openaiProvider stream parsing', () => {
     expect(() => runParser('data: {oh no\ndata: [DONE]\n')).not.toThrow();
   });
 
+  it('throws when the provider returns a JSON error object instead of SSE', () => {
+    const body = '{"error":{"message":"Rate limit exceeded","type":"rate_limit"}}';
+    const parser = openaiProvider.createStreamParser();
+    expect(() => {
+      parser.push(body);
+      parser.end();
+    }).toThrow('Rate limit exceeded');
+  });
+
   it('falls back to empty arguments when the model streams invalid JSON', () => {
     const events = runParser(
       'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"x","arguments":"{oops"}}]}}]}\n' +

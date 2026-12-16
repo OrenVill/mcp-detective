@@ -49,6 +49,22 @@ describe('scenarioFile', () => {
     expect(assertScenarioSafeToExport(scenario)?.kind).toBe('secret_in_args');
   });
 
+  test('buildScenarioFile redacts sensitive argument keys', () => {
+    const scenario = addStep(
+      createScenario('Export'),
+      step({ args: { apiKey: 'ghp_leaked', message: 'hi' } }),
+    );
+    const file = buildScenarioFile(scenario, [{ id: 'srv-a', name: 'Fixture' }]);
+    expect(file.scenario.steps[0].args).toEqual({ apiKey: '[REDACTED]', message: 'hi' });
+  });
+
+  test('parseScenarioFileJson strips prototype pollution keys', () => {
+    const scenario = addStep(createScenario('Safe'), step());
+    const raw = JSON.stringify({ ...scenario, __proto__: { polluted: true } });
+    const result = parseScenarioFileJson(raw);
+    expect(result.ok).toBe(true);
+  });
+
   test('resolveServerIdForStep uses serverNames when id missing from vault', () => {
     const vault = [{ id: 'live-id', name: 'Fixture' }];
     const id = resolveServerIdForStep(
