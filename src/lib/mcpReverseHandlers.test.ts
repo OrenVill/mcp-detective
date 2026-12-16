@@ -6,11 +6,13 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { attachReverseRequestHandlers } from './mcpReverseHandlers';
 
-const enqueueReverseRequest = vi.fn(async () => ({ action: 'decline' as const }));
-const recordInboundProtocolTrace = vi.fn();
+const mocks = vi.hoisted(() => ({
+  enqueueReverseRequest: vi.fn(async () => ({ action: 'decline' as const })),
+  recordInboundProtocolTrace: vi.fn(),
+}));
 
 vi.mock('./mcpReverseRequests', () => ({
-  enqueueReverseRequest: (...args: unknown[]) => enqueueReverseRequest(...args),
+  enqueueReverseRequest: mocks.enqueueReverseRequest,
 }));
 
 vi.mock('./mcpRoots', () => ({
@@ -18,7 +20,7 @@ vi.mock('./mcpRoots', () => ({
 }));
 
 vi.mock('./protocolTrace', () => ({
-  recordInboundProtocolTrace: (...args: unknown[]) => recordInboundProtocolTrace(...args),
+  recordInboundProtocolTrace: mocks.recordInboundProtocolTrace,
 }));
 
 function createMockClient() {
@@ -43,8 +45,8 @@ function createMockClient() {
 
 describe('attachReverseRequestHandlers (renderer)', () => {
   beforeEach(() => {
-    enqueueReverseRequest.mockClear();
-    recordInboundProtocolTrace.mockClear();
+    mocks.enqueueReverseRequest.mockClear();
+    mocks.recordInboundProtocolTrace.mockClear();
   });
 
   it('binds serverId from the session, not spoofed params', async () => {
@@ -56,13 +58,13 @@ describe('attachReverseRequestHandlers (renderer)', () => {
       params: { serverId: 'other-server', messages: [] },
     });
 
-    expect(enqueueReverseRequest).toHaveBeenCalledWith({
+    expect(mocks.enqueueReverseRequest).toHaveBeenCalledWith({
       serverId: 'renderer-session',
       kind: 'sampling',
       method: 'sampling/createMessage',
       params: expect.objectContaining({ serverId: 'other-server' }),
     });
-    expect(recordInboundProtocolTrace).toHaveBeenCalledWith({
+    expect(mocks.recordInboundProtocolTrace).toHaveBeenCalledWith({
       serverId: 'renderer-session',
       method: 'sampling/createMessage',
       params: expect.objectContaining({ serverId: 'other-server' }),
@@ -77,7 +79,7 @@ describe('attachReverseRequestHandlers (renderer)', () => {
       },
     });
 
-    expect(enqueueReverseRequest).toHaveBeenLastCalledWith({
+    expect(mocks.enqueueReverseRequest).toHaveBeenLastCalledWith({
       serverId: 'renderer-session',
       kind: 'elicitation',
       method: 'elicitation/create',
@@ -86,7 +88,7 @@ describe('attachReverseRequestHandlers (renderer)', () => {
 
     const log = client.notificationHandlers.get(LoggingMessageNotificationSchema)!;
     log({ params: { level: 'info', data: 'x', serverId: 'other-server' } });
-    expect(recordInboundProtocolTrace).toHaveBeenLastCalledWith({
+    expect(mocks.recordInboundProtocolTrace).toHaveBeenLastCalledWith({
       serverId: 'renderer-session',
       method: 'notifications/message',
       params: expect.objectContaining({ serverId: 'other-server' }),
