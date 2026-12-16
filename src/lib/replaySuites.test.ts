@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import {
   buildReplayCaseFromTrace,
   evaluateReplayCase,
+  parseReplaySuiteJson,
+  redactReplayCaseForExport,
   runReplaySuite,
   type ReplaySuite,
 } from './replaySuites';
@@ -75,6 +77,40 @@ describe('replaySuites', () => {
         },
       ],
     });
+  });
+
+  test('parseReplaySuiteJson rejects polluted property names', () => {
+    const polluted = JSON.stringify({
+      id: 'suite-1',
+      name: 'Bad',
+      createdAt: 1,
+      cases: [
+        {
+          id: 'case-1',
+          serverId: 'docs',
+          toolName: 't',
+          args: { constructor: { polluted: true } },
+          expectedStatus: 'ok',
+          expectedResult: null,
+        },
+      ],
+    });
+    const result = parseReplaySuiteJson(polluted);
+    expect(result.ok).toBe(false);
+    expect(Object.prototype).not.toHaveProperty('polluted');
+  });
+
+  test('redactReplayCaseForExport masks sensitive argument keys', () => {
+    const redacted = redactReplayCaseForExport({
+      id: 'case-1',
+      serverId: 'docs',
+      toolName: 'auth_call',
+      args: { query: 'ok', apiKey: 'secret-123' },
+      expectedStatus: 'ok',
+      expectedResult: { token: 'leak' },
+    });
+    expect(redacted.args).toEqual({ query: 'ok', apiKey: '[REDACTED]' });
+    expect(redacted.expectedResult).toEqual({ token: '[REDACTED]' });
   });
 
   test('runs suite cases sequentially through the supplied tool caller', async () => {

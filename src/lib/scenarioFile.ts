@@ -1,4 +1,5 @@
 import { isKeptSecret } from './secretFields';
+import { findUnsafeImportKeyPath, unsafeImportKeyMessage } from './jsonImportGuards';
 import type { Scenario, ScenarioStep } from './scenarioRunner';
 
 export const SCENARIO_FILE_FORMAT = 'mcp-detective-scenario' as const;
@@ -139,6 +140,14 @@ export function parseScenarioFileJson(
 
   if (!isRecord(parsed)) {
     return { ok: false, error: { kind: 'unsupported', message: 'Expected a JSON object.' } };
+  }
+
+  const unsafePath = findUnsafeImportKeyPath(parsed);
+  if (unsafePath) {
+    return {
+      ok: false,
+      error: { kind: 'unsupported', message: unsafeImportKeyMessage(unsafePath) },
+    };
   }
 
   if (parsed.format === SCENARIO_FILE_FORMAT) {

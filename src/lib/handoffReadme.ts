@@ -1,6 +1,6 @@
 import type { ServerEntry, ToolDef, JsonSchema, JsonSchemaProperty } from '../types';
 import type { CallRecord } from './history';
-import type { ReplaySuite } from './replaySuites';
+import { redactReplayCaseForExport, type ReplaySuite } from './replaySuites';
 import { analyzeAgentReadiness } from './agentReadiness';
 
 // ---------------------------------------------------------------------------
@@ -201,8 +201,9 @@ function renderReplaySuitesSection(suites: ReplaySuite[]): string {
     lines.push(`${suite.cases.length} case(s)`);
 
     for (const c of suite.cases) {
+      const safeArgs = redactReplayCaseForExport(c).args;
       lines.push('');
-      lines.push(`- \`${c.toolName}\` — args: \`${JSON.stringify(c.args)}\``);
+      lines.push(`- \`${c.toolName}\` — args: \`${JSON.stringify(safeArgs)}\``);
     }
   }
 

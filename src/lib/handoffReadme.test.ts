@@ -120,6 +120,33 @@ describe('handoffReadme', () => {
     expect(md).toContain('[REDACTED]');
   });
 
+  test('redacts sensitive replay suite args in handoff export', () => {
+    const md = generateHandoffReadme(
+      input({
+        replaySuites: [
+          {
+            id: 'suite-1',
+            name: 'Smoke Test',
+            createdAt: 1_000,
+            cases: [
+              {
+                id: 'case-1',
+                serverId: 'docs',
+                toolName: 'search_docs',
+                args: { query: 'test', apiKey: 'super-secret' },
+                expectedStatus: 'ok',
+                expectedResult: null,
+              },
+            ],
+          },
+        ],
+        options: { includeReplaySuites: true },
+      }),
+    );
+    expect(md).not.toContain('super-secret');
+    expect(md).toContain('[REDACTED]');
+  });
+
   test('includes replay suites section when replaySuites are supplied', () => {
     const md = generateHandoffReadme(
       input({

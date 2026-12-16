@@ -37,6 +37,17 @@ describe('scenarioFile', () => {
     expect(result.ok).toBe(true);
   });
 
+  test('rejects JSON with unsafe import keys', () => {
+    const polluted =
+      '{"format":"mcp-detective-scenario","version":1,"scenario":{"id":"s1","name":"Bad","createdAt":1,"steps":[{"id":"step-1","serverId":"srv","toolName":"echo","args":{"__proto__":{"polluted":true}},"assertions":[{"type":"status","expected":"success"}]}]}}';
+    const result = parseScenarioFileJson(polluted);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toContain('__proto__');
+    }
+    expect(Object.prototype).not.toHaveProperty('polluted');
+  });
+
   test('rejects steps without tool selection', () => {
     const scenario = createScenario('Empty tool');
     scenario.steps.push({ ...step(), toolName: '', serverId: '' });

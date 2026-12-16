@@ -2,11 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { GlobalCliFlags } from '../contracts';
 import { analyzeAgentReadiness } from '../../lib/agentReadiness';
 import { scanPromptInjection } from '../../lib/promptInjectionScan';
-import {
-  runReplaySuite,
-  type ReplayCase,
-  type ReplaySuite,
-} from '../../lib/replaySuites';
+import { parseReplaySuiteJson, runReplaySuite } from '../../lib/replaySuites';
 import { evaluateCheckGate } from '../checkGate';
 import { emitJson, emitMessage } from '../core/output';
 import { runCommandSafe, withConnectedTools } from '../core/runContext';
@@ -14,35 +10,13 @@ import { EXIT_USAGE } from '../exitCodes';
 
 const DEFAULT_MIN_READINESS = 70;
 
-function isReplaySuite(value: unknown): value is ReplaySuite {
-  if (value === null || typeof value !== 'object') return false;
-  const record = value as Record<string, unknown>;
-  if (typeof record.id !== 'string' || typeof record.name !== 'string') return false;
-  if (!Array.isArray(record.cases)) return false;
-  return record.cases.every(isReplayCase);
-}
-
-function isReplayCase(value: unknown): value is ReplayCase {
-  if (value === null || typeof value !== 'object') return false;
-  const record = value as Record<string, unknown>;
-  return (
-    typeof record.id === 'string' &&
-    typeof record.serverId === 'string' &&
-    typeof record.toolName === 'string' &&
-    record.expectedStatus === 'ok' &&
-    record.args !== null &&
-    typeof record.args === 'object' &&
-    !Array.isArray(record.args)
-  );
-}
-
-async function loadReplaySuite(path: string): Promise<ReplaySuite> {
+async function loadReplaySuite(path: string) {
   const raw = await readFile(path, 'utf8');
-  const parsed: unknown = JSON.parse(raw);
-  if (!isReplaySuite(parsed)) {
-    throw new Error(`Invalid replay suite JSON: ${path}`);
+  const parsed = parseReplaySuiteJson(raw);
+  if (!parsed.ok) {
+    throw new Error(`Invalid replay suite JSON (${path}): ${parsed.error}`);
   }
-  return parsed;
+  return parsed.suite;
 }
 
 function resolveMinReadiness(flags: GlobalCliFlags): number {
