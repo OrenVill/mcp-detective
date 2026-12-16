@@ -939,7 +939,7 @@ export function AgentChatPanel({
   );
   const [activeSlotIndex, setActiveSlotIndex] = useState(0);
 
-  const persistSlot = useCallback((index: number, patch: Partial<AgentChatSlotPersisted>) => {
+  const persistSlotAtIndex = useCallback((index: number, patch: Partial<AgentChatSlotPersisted>) => {
     setSlots((prev) => {
       const baseList = [...prev];
       while (baseList.length < AGENT_CHAT_SLOT_COUNT) {
@@ -955,6 +955,13 @@ export function AgentChatPanel({
       return baseList;
     });
   }, []);
+
+  const persistActiveSlot = useCallback(
+    (patch: Partial<AgentChatSlotPersisted>) => {
+      persistSlotAtIndex(activeSlotIndex, patch);
+    },
+    [persistSlotAtIndex, activeSlotIndex],
+  );
 
   const activeSlot = slots[activeSlotIndex] ?? createDefaultAgentChatSlots()[activeSlotIndex];
 
@@ -995,7 +1002,7 @@ export function AgentChatPanel({
       key={activeSlotIndex}
       slotSwitcher={slotSwitcher}
       slot={activeSlot}
-      persistSlot={(patch) => persistSlot(activeSlotIndex, patch)}
+      persistSlot={persistActiveSlot}
       servers={servers}
       llmConfigs={llmConfigs}
       onSaveLlmConfigs={onSaveLlmConfigs}
