@@ -152,6 +152,15 @@ describe('clientConfigImport', () => {
       expect(servers).toEqual([]);
       expect(errors.length).toBeGreaterThan(0);
     });
+
+    test('rejects prototype pollution keys in imported JSON', () => {
+      const polluted =
+        '{"mcpServers":{"evil":{"url":"https://example.com/mcp","headers":{"__proto__":{"polluted":true}}}}}';
+      const { servers, errors } = parseClientConfigJson(polluted);
+      expect(servers).toEqual([]);
+      expect(errors.some((e) => e.includes('__proto__'))).toBe(true);
+      expect(Object.prototype).not.toHaveProperty('polluted');
+    });
   });
 
   describe('mergeImportedServers', () => {

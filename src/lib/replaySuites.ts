@@ -2,6 +2,7 @@ import { redactSensitiveValue } from './agent/sensitiveRedaction';
 import type { ToolResult } from '../types';
 import { diffValues, type ProtocolDiffEntry } from './protocolDiff';
 import type { ProtocolTraceEvent } from './protocolTrace';
+import { findUnsafeImportKeyPath, unsafeImportKeyMessage } from './jsonImportGuards';
 
 export interface ReplayCase {
   id: string;
@@ -39,6 +40,79 @@ export interface ReplayCaseResult {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+const SENSITIVE_EXPORT_KEY = /key|token|secret|password|passwd|credential|auth|bearer|api[-_]?key/i;
+
+function redactExportValue(value: unknown, key?: string): unknown {
+  if (key && SENSITIVE_EXPORT_KEY.test(key)) return '[REDACTED]';
+  if (Array.isArray(value)) return value.map((item) => redactExportValue(item));
+  if (isRecord(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, child] of Object.entries(value)) {
+      out[k] = redactExportValue(child, k);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function redactReplayCaseForExport(testCase: ReplayCase): ReplayCase {
+  return {
+    ...testCase,
+    args: redactExportValue(testCase.args) as Record<string, unknown>,
+    expectedResult: redactExportValue(testCase.expectedResult),
+  };
+}
+
+export function redactReplaySuiteForExport(suite: ReplaySuite): ReplaySuite {
+  return {
+    ...suite,
+    cases: suite.cases.map(redactReplayCaseForExport),
+  };
+}
+
+function isReplayCase(value: unknown): value is ReplayCase {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.serverId === 'string' &&
+    typeof value.toolName === 'string' &&
+    value.expectedStatus === 'ok' &&
+    isRecord(value.args)
+  );
+}
+
+function isReplaySuite(value: unknown): value is ReplaySuite {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || typeof value.name !== 'string') return false;
+  if (!Array.isArray(value.cases)) return false;
+  return value.cases.every(isReplayCase);
+}
+
+export function parseReplaySuiteJson(
+  text: string,
+): { ok: true; suite: ReplaySuite } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Invalid JSON',
+    };
+  }
+
+  const unsafePath = findUnsafeImportKeyPath(parsed);
+  if (unsafePath) {
+    return { ok: false, error: unsafeImportKeyMessage(unsafePath) };
+  }
+
+  if (!isReplaySuite(parsed)) {
+    return { ok: false, error: 'Invalid replay suite JSON' };
+  }
+
+  return { ok: true, suite: parsed };
 }
 
 export function buildReplayCaseFromTrace(
