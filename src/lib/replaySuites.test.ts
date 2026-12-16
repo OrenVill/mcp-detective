@@ -35,6 +35,28 @@ describe('replaySuites', () => {
     });
   });
 
+  test('redacts sensitive args and results in captured replay cases', () => {
+    const replayCase = buildReplayCaseFromTrace(
+      trace({
+        params: {
+          name: 'set_secret',
+          arguments: { apiKey: 'ghp_leaked', note: 'plain' },
+        },
+        result: {
+          content: [{ type: 'text', text: 'stored sk-1234567890123456' }],
+          refresh_token: 'must-redact',
+        },
+      }),
+      'Docs',
+    );
+    expect(replayCase).not.toBeNull();
+    expect(replayCase!.args).toEqual({ apiKey: '[REDACTED]', note: 'plain' });
+    expect(replayCase!.expectedResult).toEqual({
+      content: [{ type: 'text', text: 'stored [REDACTED]' }],
+      refresh_token: '[REDACTED]',
+    });
+  });
+
   test('ignores traces that are not successful tool calls with object arguments', () => {
     expect(buildReplayCaseFromTrace(trace({ method: 'tools/list' }))).toBeNull();
     expect(buildReplayCaseFromTrace(trace({ status: 'error' }))).toBeNull();

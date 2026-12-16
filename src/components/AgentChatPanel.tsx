@@ -11,6 +11,7 @@ import type { ServerEntry, DiscoveredTool } from '../types';
 import { addInvocationObservation } from '../lib/observationJournal';
 import { updateObservationJournal } from '../lib/observationJournalStore';
 import type { AgentMessage, LlmConfig } from '../lib/agent/types';
+import { prepareAgentChatSlotsForAppData } from '../lib/agent/chatPersistence';
 import {
   AGENT_CHAT_SLOT_COUNT,
   createDefaultAgentChatSlots,
@@ -950,7 +951,7 @@ export function AgentChatPanel({
         next = { ...next, messages: next.messages.slice(-MAX_PERSISTED_AGENT_MESSAGES) };
       }
       baseList[index] = next;
-      patchAppData({ agentChatSlots: baseList });
+      patchAppData({ agentChatSlots: prepareAgentChatSlotsForAppData(baseList) });
       return baseList;
     });
   }, []);

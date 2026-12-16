@@ -1,3 +1,4 @@
+import { redactSensitiveValue } from './agent/sensitiveRedaction';
 import type { ToolResult } from '../types';
 import { diffValues, type ProtocolDiffEntry } from './protocolDiff';
 import type { ProtocolTraceEvent } from './protocolTrace';
@@ -56,9 +57,9 @@ export function buildReplayCaseFromTrace(
     serverId: trace.serverId,
     serverName,
     toolName,
-    args,
+    args: redactSensitiveValue(args) as Record<string, unknown>,
     expectedStatus: 'ok',
-    expectedResult: trace.result,
+    expectedResult: redactSensitiveValue(trace.result),
     expectedDurationMs: trace.durationMs,
   };
 }
