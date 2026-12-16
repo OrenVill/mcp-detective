@@ -25,6 +25,33 @@ test.describe('§3.34 MCP OAuth', () => {
     expect(res.status()).toBe(403);
   });
 
+  test('same-origin OAuth proxy rejects non-allowlisted targets', async ({ page }) => {
+    await page.goto('/');
+    const status = await page.evaluate(async (origin) => {
+      const target = encodeURIComponent('http://127.0.0.1:9/mcp');
+      const res = await fetch(`${origin}/__mcp_oauth?target=${target}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=client_credentials',
+      });
+      return res.status;
+    }, APP_ORIGIN);
+    expect(status).toBe(400);
+  });
+
+  test('same-origin OAuth proxy rejects a disallowed target host path', async ({ page }) => {
+    await page.goto('/');
+    const status = await page.evaluate(async (origin) => {
+      const target = encodeURIComponent('http://evil.example.com/token');
+      const res = await fetch(`${origin}/__mcp_oauth?target=${target}`, {
+        headers: { 'Content-Type': 'application/json' },
+      });
+      return res.status;
+    }, APP_ORIGIN);
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status).toBeLessThan(500);
+  });
+
   test('same-origin OAuth proxy forwards allowlisted token paths', async ({ page }) => {
     let sawOAuthProxy = false;
     await page.route('**/__mcp_oauth**', async (route) => {

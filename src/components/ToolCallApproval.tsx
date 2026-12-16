@@ -76,6 +76,12 @@ export function ToolCallApproval({ call, verdict, serverName, onDecide }: Props)
        * focus move above; the live region only covers a refused focus.
        */
       aria-live="assertive"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       className="border border-violet-800/60 bg-violet-950/20 rounded-lg p-3 space-y-2.5 focus:outline-none focus:ring-2 focus:ring-violet-500/70 focus:border-violet-500"
     >
       <div className="flex items-center gap-2">

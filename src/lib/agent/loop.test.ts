@@ -185,6 +185,20 @@ describe('runAgentTurn', () => {
     expect(events.at(-1)).toEqual({ type: 'turn_limit', turns: 3 });
   });
 
+  it('emits an error when the stream parser reports failure', async () => {
+    const events = await collect(
+      runAgentTurn(
+        deps({
+          sendToModel: async function* (): AsyncIterable<LlmStreamEvent> {
+            yield { type: 'error', message: 'Rate limit exceeded' };
+          },
+        }),
+        { ...init, messages: [] },
+      ),
+    );
+    expect(events.at(-1)).toEqual({ type: 'error', message: 'Rate limit exceeded' });
+  });
+
   it('emits an error when the model call throws', async () => {
     const events = await collect(
       runAgentTurn(

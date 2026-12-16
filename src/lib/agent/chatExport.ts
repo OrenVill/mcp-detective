@@ -1,4 +1,5 @@
 import { DENIAL_TEXT } from './loop';
+import { redactSensitiveValue, scrubTextSecrets } from './sensitiveRedaction';
 import type { AgentMessage, AgentToolCall, LlmConfig } from './types';
 
 export const CHAT_EXPORT_FORMAT = 'mcp-detective.agent-chat' as const;
@@ -6,27 +7,7 @@ export const CHAT_EXPORT_VERSION = 2;
 
 const DENIAL_PREFIX = 'The user denied';
 
-/** HTTP header names redacted in full when used as argument keys. */
-const SENSITIVE_HEADER_KEYS =
-  /^(authorization|proxy-authorization|x-api-key|cookie|set-cookie)$/i;
-
-/** Underscore/hyphen segments that mark a key as credential-bearing. */
-const SENSITIVE_KEY_SEGMENTS = new Set([
-  'token',
-  'secret',
-  'password',
-  'apikey',
-  'authorization',
-  'cookie',
-  'bearer',
-]);
-
-const TEXT_SECRET_PATTERNS: RegExp[] = [
-  /\bsk-[A-Za-z0-9_-]{8,}\b/g,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]+\b/gi,
-  /\bghp_[A-Za-z0-9]+\b/g,
-  /\bBasic\s+[A-Za-z0-9+/=]+\b/gi,
-];
+export { scrubTextSecrets } from './sensitiveRedaction';
 
 export interface ChatExportServer {
   id: string;
@@ -128,53 +109,8 @@ export function chatExportFilename(format: 'md' | 'json', date: Date): string {
   return `mcp-detective-chat-${stamp}.${format === 'md' ? 'md' : 'json'}`;
 }
 
-function normalizeArgKey(key: string): string {
-  return key
-    .replace(/([a-z])([A-Z])/g, '$1_$2')
-    .replace(/[-\s]+/g, '_')
-    .toLowerCase();
-}
-
-function isSensitiveArgKey(key: string): boolean {
-  if (SENSITIVE_HEADER_KEYS.test(key)) return true;
-  const norm = normalizeArgKey(key);
-  if (/^api[_-]?key$/.test(norm)) return true;
-  if (
-    /^(access|refresh|auth)[_-]token$/.test(norm) ||
-    /^(client[_-])?secret$/.test(norm) ||
-    norm === 'password' ||
-    norm === 'bearer'
-  ) {
-    return true;
-  }
-  const segments = norm.split('_').filter(Boolean);
-  return segments.some((seg) => SENSITIVE_KEY_SEGMENTS.has(seg));
-}
-
-function redactUnknown(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') {
-    return typeof value === 'string' ? scrubTextSecrets(value) : value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => redactUnknown(item));
-  }
-  const out: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    out[key] = isSensitiveArgKey(key) ? '[REDACTED]' : redactUnknown(val);
-  }
-  return out;
-}
-
-export function scrubTextSecrets(text: string): string {
-  let out = text;
-  for (const pattern of TEXT_SECRET_PATTERNS) {
-    out = out.replace(pattern, '[REDACTED]');
-  }
-  return out;
-}
-
 function redactToolCallArgs(call: AgentToolCall): Record<string, unknown> {
-  return redactUnknown(call.args) as Record<string, unknown>;
+  return redactSensitiveValue(call.args) as Record<string, unknown>;
 }
 
 /** Strip credentials and query strings from a model base URL. */
@@ -209,7 +145,7 @@ function exportToolResult(result: AgentMessage): ChatExportToolResult {
   const parsed = tryParseJsonToolText(result.text);
   const out: ChatExportToolResult =
     parsed !== undefined
-      ? { content: redactUnknown(parsed) }
+      ? { content: redactSensitiveValue(parsed) }
       : { text: scrubTextSecrets(result.text) };
   if (result.isError === true) out.isError = true;
   return out;

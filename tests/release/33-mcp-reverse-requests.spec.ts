@@ -32,6 +32,9 @@ test.describe.serial('§3.33 — Server-initiated MCP requests', () => {
 
     await openDevTools(page, 'Server Requests');
     await expect(page.getByText(/Elicitation request/i)).toBeVisible({ timeout: 15_000 });
+    const origin = page.getByTestId('reverse-request-server');
+    await expect(origin.getByText('Reverse sample')).toBeVisible();
+    await expect(origin.getByText('reverse-sample')).toBeVisible();
     await page.getByRole('button', { name: 'Accept' }).click();
     await expect(page.getByText(/Elicitation request/i)).toBeHidden({ timeout: 10_000 });
     await page.keyboard.press('Escape');

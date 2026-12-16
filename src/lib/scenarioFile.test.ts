@@ -37,6 +37,17 @@ describe('scenarioFile', () => {
     expect(result.ok).toBe(true);
   });
 
+  test('rejects JSON with unsafe import keys', () => {
+    const polluted =
+      '{"format":"mcp-detective-scenario","version":1,"scenario":{"id":"s1","name":"Bad","createdAt":1,"steps":[{"id":"step-1","serverId":"srv","toolName":"echo","args":{"__proto__":{"polluted":true}},"assertions":[{"type":"status","expected":"success"}]}]}}';
+    const result = parseScenarioFileJson(polluted);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toContain('__proto__');
+    }
+    expect(Object.prototype).not.toHaveProperty('polluted');
+  });
+
   test('rejects steps without tool selection', () => {
     const scenario = createScenario('Empty tool');
     scenario.steps.push({ ...step(), toolName: '', serverId: '' });
@@ -47,6 +58,15 @@ describe('scenarioFile', () => {
   test('assertScenarioSafeToExport blocks secret markers', () => {
     const scenario = addStep(createScenario('Secret'), step({ args: { token: keepMarker('k') } }));
     expect(assertScenarioSafeToExport(scenario)?.kind).toBe('secret_in_args');
+  });
+
+  test('buildScenarioFile redacts sensitive argument keys', () => {
+    const scenario = addStep(
+      createScenario('Export'),
+      step({ args: { apiKey: 'ghp_leaked', message: 'hi' } }),
+    );
+    const file = buildScenarioFile(scenario, [{ id: 'srv-a', name: 'Fixture' }]);
+    expect(file.scenario.steps[0].args).toEqual({ apiKey: '[REDACTED]', message: 'hi' });
   });
 
   test('resolveServerIdForStep uses serverNames when id missing from vault', () => {

@@ -721,7 +721,7 @@ export function ServerFormDialog({
             <div className="space-y-2">
               <div className="text-xs text-zinc-400 font-medium">Environment variables</div>
               {stdioEnvRows.map((row, idx) => (
-                <div key={`${idx}-${row.key}`} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
+                <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
                   <label className="block text-xs text-zinc-500">
                     Key
                     <input

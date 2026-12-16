@@ -11,6 +11,7 @@ import type { ServerEntry, DiscoveredTool } from '../types';
 import { addInvocationObservation } from '../lib/observationJournal';
 import { updateObservationJournal } from '../lib/observationJournalStore';
 import type { AgentMessage, LlmConfig } from '../lib/agent/types';
+import { prepareAgentChatSlotsForAppData } from '../lib/agent/chatPersistence';
 import {
   AGENT_CHAT_SLOT_COUNT,
   createDefaultAgentChatSlots,
@@ -938,7 +939,7 @@ export function AgentChatPanel({
   );
   const [activeSlotIndex, setActiveSlotIndex] = useState(0);
 
-  const persistSlot = useCallback((index: number, patch: Partial<AgentChatSlotPersisted>) => {
+  const persistSlotAtIndex = useCallback((index: number, patch: Partial<AgentChatSlotPersisted>) => {
     setSlots((prev) => {
       const baseList = [...prev];
       while (baseList.length < AGENT_CHAT_SLOT_COUNT) {
@@ -950,10 +951,17 @@ export function AgentChatPanel({
         next = { ...next, messages: next.messages.slice(-MAX_PERSISTED_AGENT_MESSAGES) };
       }
       baseList[index] = next;
-      patchAppData({ agentChatSlots: baseList });
+      patchAppData({ agentChatSlots: prepareAgentChatSlotsForAppData(baseList) });
       return baseList;
     });
   }, []);
+
+  const persistActiveSlot = useCallback(
+    (patch: Partial<AgentChatSlotPersisted>) => {
+      persistSlotAtIndex(activeSlotIndex, patch);
+    },
+    [persistSlotAtIndex, activeSlotIndex],
+  );
 
   const activeSlot = slots[activeSlotIndex] ?? createDefaultAgentChatSlots()[activeSlotIndex];
 
@@ -994,7 +1002,7 @@ export function AgentChatPanel({
       key={activeSlotIndex}
       slotSwitcher={slotSwitcher}
       slot={activeSlot}
-      persistSlot={(patch) => persistSlot(activeSlotIndex, patch)}
+      persistSlot={persistActiveSlot}
       servers={servers}
       llmConfigs={llmConfigs}
       onSaveLlmConfigs={onSaveLlmConfigs}

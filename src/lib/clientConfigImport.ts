@@ -2,6 +2,7 @@ import type { ServerAuth, ServerStdioConfig, ServerTransport } from '../types';
 import type { StoredServer } from './storage';
 import { makeId } from './serverRecord';
 import { serverSlug } from './export';
+import { findUnsafeImportKeyPath, unsafeImportKeyMessage } from './jsonImportGuards';
 
 export type ClientConfigFormat = 'cursor' | 'claude' | 'vscode' | 'unknown';
 
@@ -234,6 +235,15 @@ export function parseClientConfigJson(
 
   if (!root || typeof root !== 'object') {
     return { format: 'unknown', servers: [], errors: ['Config must be a JSON object'] };
+  }
+
+  const unsafePath = findUnsafeImportKeyPath(root);
+  if (unsafePath) {
+    return {
+      format: 'unknown',
+      servers: [],
+      errors: [unsafeImportKeyMessage(unsafePath)],
+    };
   }
 
   const obj = root as Record<string, unknown>;

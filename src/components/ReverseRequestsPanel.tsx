@@ -29,10 +29,12 @@ function usePending(): PendingReverseRequest[] {
 function RequestCard({
   item,
   serverName,
+  serverId,
   samplingLlm,
 }: {
   item: PendingReverseRequest;
   serverName: string;
+  serverId: string;
   samplingLlm?: LlmConfig | null;
 }) {
   const [busy, setBusy] = useState(false);
@@ -87,7 +89,13 @@ function RequestCard({
         <div className="text-sm font-medium text-zinc-100">
           {item.kind === 'sampling' ? 'Sampling request' : 'Elicitation request'}
         </div>
-        <span className="text-[10px] uppercase tracking-wide text-zinc-500">{serverName}</span>
+        <div
+          className="text-right text-[10px] leading-snug text-zinc-500"
+          data-testid="reverse-request-server"
+        >
+          <div className="uppercase tracking-wide text-zinc-400">{serverName}</div>
+          <div className="font-mono text-zinc-500">{serverId}</div>
+        </div>
       </div>
       {message ? <p className="text-sm text-zinc-300">{message}</p> : null}
       <CodeBlock code={JSON.stringify(item.params, null, 2)} lang="json" />
@@ -165,6 +173,7 @@ export function ReverseRequestsPanel({ servers, samplingLlm = null }: Props) {
             <RequestCard
               key={item.id}
               item={item}
+              serverId={item.serverId}
               serverName={names.get(item.serverId) ?? item.serverId}
               samplingLlm={samplingLlm}
             />

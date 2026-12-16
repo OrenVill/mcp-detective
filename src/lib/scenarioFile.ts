@@ -1,4 +1,6 @@
+import { redactSensitiveValue } from './agent/sensitiveRedaction';
 import { isKeptSecret } from './secretFields';
+import { findUnsafeImportKeyPath, unsafeImportKeyMessage } from './jsonImportGuards';
 import type { Scenario, ScenarioStep } from './scenarioRunner';
 
 export const SCENARIO_FILE_FORMAT = 'mcp-detective-scenario' as const;
@@ -101,12 +103,19 @@ export function buildScenarioFile(
     ...scenario,
     steps: scenario.steps.map((s) => enrichStepWithServerName(s, servers)),
   };
+  const redacted: Scenario = {
+    ...enriched,
+    steps: enriched.steps.map((step) => ({
+      ...step,
+      args: redactSensitiveValue(step.args) as Record<string, unknown>,
+    })),
+  };
   return {
     format: SCENARIO_FILE_FORMAT,
     version: SCENARIO_FILE_VERSION,
     exportedAt: Date.now(),
-    scenario: enriched,
-    serverNames: buildServerNamesMap(enriched, servers),
+    scenario: redacted,
+    serverNames: buildServerNamesMap(redacted, servers),
   };
 }
 
@@ -139,6 +148,14 @@ export function parseScenarioFileJson(
 
   if (!isRecord(parsed)) {
     return { ok: false, error: { kind: 'unsupported', message: 'Expected a JSON object.' } };
+  }
+
+  const unsafePath = findUnsafeImportKeyPath(parsed);
+  if (unsafePath) {
+    return {
+      ok: false,
+      error: { kind: 'unsupported', message: unsafeImportKeyMessage(unsafePath) },
+    };
   }
 
   if (parsed.format === SCENARIO_FILE_FORMAT) {

@@ -15,7 +15,7 @@ export const DETECTIVE_CLIENT_CAPABILITIES = {
 
 /**
  * @param {import('@modelcontextprotocol/sdk/client/index.js').Client} client
- * @param {string} serverId
+ * @param {string} serverId Session id bound at connect time (never taken from request payloads).
  * @param {{
  *   waitForApproval?: typeof waitForReverseApproval;
  *   onInbound?: (entry: { serverId: string; method: string; params?: unknown }) => void;

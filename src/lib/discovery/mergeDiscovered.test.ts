@@ -13,12 +13,15 @@ describe('mergeDiscoveredTools', () => {
     expect(mergeDiscoveredTools(undefined, [tool('a'), tool('b')])).toHaveLength(2);
   });
 
-  it('keeps the first entry when names collide', () => {
-    const first = { ...tool('a'), description: 'first' };
-    const second = { ...tool('a'), description: 'second' };
-    const merged = mergeDiscoveredTools([first], [second]);
-    expect(merged).toHaveLength(1);
-    expect(merged[0].description).toBe('first');
+  it('keeps the higher-trust source when names collide', () => {
+    const searchProxy = {
+      ...tool('a'),
+      description: 'search',
+      source: { via: 'list_tools', kind: 'search' as const },
+    };
+    const bulk = { ...tool('a'), description: 'bulk', source: { via: 'list_tools', kind: 'bulk_list' as const } };
+    expect(mergeDiscoveredTools([searchProxy], [bulk])[0].description).toBe('bulk');
+    expect(mergeDiscoveredTools([bulk], [searchProxy])[0].description).toBe('bulk');
   });
 
   it('appends tools that are not already present', () => {
