@@ -1,6 +1,7 @@
 import { app, dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
+import { suggestedSaveBasename } from '../safeFilename.js';
 import { CHANNELS, fail, ok } from './channels.js';
 import { UNTRUSTED_SENDER_CODE, isTrustedSender } from './senderGuard.js';
 
@@ -34,9 +35,10 @@ export function registerNativeHandlers({ secrets, appData, getWindow }) {
     const e2eDir = app.isPackaged
       ? undefined
       : (process.env.MCP_DETECTIVE_E2E_SAVE_DIR ?? process.env.MCP_SLEUTH_E2E_SAVE_DIR);
+    const safeName = suggestedSaveBasename(filename);
     if (e2eDir) {
       const root = resolve(e2eDir);
-      const target = resolve(join(root, filename));
+      const target = resolve(join(root, safeName));
       if (target !== root && !target.startsWith(root + sep)) {
         throw new Error('Refusing to write outside the E2E save directory');
       }
@@ -52,7 +54,7 @@ export function registerNativeHandlers({ secrets, appData, getWindow }) {
           ? [{ name: 'Markdown', extensions: ['md'] }]
           : undefined;
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      defaultPath: filename,
+      defaultPath: safeName,
       ...(filters ? { filters } : {}),
     });
     if (canceled || !filePath) return null;

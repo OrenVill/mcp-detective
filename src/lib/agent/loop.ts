@@ -86,6 +86,9 @@ export async function* runAgentTurn(
       )) {
         if (event.type === 'delta') {
           yield { type: 'model_delta', text: event.text };
+        } else if (event.type === 'error') {
+          yield { type: 'error', message: event.message };
+          return messages;
         } else {
           final = event;
         }
