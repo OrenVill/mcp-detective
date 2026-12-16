@@ -1,11 +1,7 @@
 import { app, dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
-<<<<<<< HEAD
-import { basename, join, resolve, sep } from 'node:path';
-=======
 import { join, resolve, sep } from 'node:path';
 import { suggestedSaveBasename } from '../safeFilename.js';
->>>>>>> origin/cursor/sec-fix-llm-electron-fd03
 import { CHANNELS, fail, ok } from './channels.js';
 import { UNTRUSTED_SENDER_CODE, isTrustedSender } from './senderGuard.js';
 
@@ -57,7 +53,6 @@ export function registerNativeHandlers({ secrets, appData, getWindow }) {
         : mimeType === 'text/markdown'
           ? [{ name: 'Markdown', extensions: ['md'] }]
           : undefined;
-    const safeName = basename(String(filename ?? 'export.txt'));
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
       defaultPath: safeName,
       ...(filters ? { filters } : {}),

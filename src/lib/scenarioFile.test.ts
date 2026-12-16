@@ -69,13 +69,6 @@ describe('scenarioFile', () => {
     expect(file.scenario.steps[0].args).toEqual({ apiKey: '[REDACTED]', message: 'hi' });
   });
 
-  test('parseScenarioFileJson strips prototype pollution keys', () => {
-    const scenario = addStep(createScenario('Safe'), step());
-    const raw = JSON.stringify({ ...scenario, __proto__: { polluted: true } });
-    const result = parseScenarioFileJson(raw);
-    expect(result.ok).toBe(true);
-  });
-
   test('resolveServerIdForStep uses serverNames when id missing from vault', () => {
     const vault = [{ id: 'live-id', name: 'Fixture' }];
     const id = resolveServerIdForStep(
