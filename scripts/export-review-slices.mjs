@@ -43,6 +43,43 @@ export function loadAppContext(appContextPath = DEFAULT_APP_CONTEXT) {
   return readFileSync(appContextPath, 'utf8');
 }
 
+/** @param {string} repoRoot */
+export function isMcpDetectiveRepo(repoRoot) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+    if (pkg.name === '@orenvill/mcp-detective') return true;
+  } catch {
+    /* fall through */
+  }
+  return existsSync(join(repoRoot, 'server.js')) && existsSync(join(repoRoot, 'src/App.tsx'));
+}
+
+/**
+ * @param {string} repoRoot
+ * @param {{ clone: string | null }} args
+ */
+export function assertRepoRoot(repoRoot, args) {
+  if (isMcpDetectiveRepo(repoRoot)) return;
+
+  const hint =
+    args.clone === null
+      ? `This directory is not an MCP Detective checkout (expected package @orenvill/mcp-detective or server.js + src/App.tsx):
+
+  Resolved --repo-root: ${repoRoot}
+
+Fix — pick one:
+  • Clone the app automatically:
+      node scripts/export-review-slices.mjs export --all --clone --out review-packets
+  • Point at your real clone (not the literal placeholder path):
+      node scripts/export-review-slices.mjs export --all --repo-root ~/code/mcp-detective --out review-packets
+  • Run export from inside the mcp-detective repo (omit --repo-root).`
+      : `After --clone, expected MCP Detective sources under:
+  ${repoRoot}
+Clone may have failed — check network/git and retry.`;
+
+  throw new Error(hint);
+}
+
 /**
  * @param {ReviewSlice} slice
  * @param {string} repoRoot
@@ -249,6 +286,12 @@ export function exportSlice(slice, opts) {
     console.warn(msg);
   }
 
+  if (files.length === 0) {
+    throw new Error(
+      `[${slice.id}] no source files loaded — fix --repo-root or use --clone (see export error above).`,
+    );
+  }
+
   const slug = `${slice.id}-${slice.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`;
   const packetDir = join(opts.outDir, slug);
   mkdirSync(join(packetDir, 'sources'), { recursive: true });
@@ -376,6 +419,7 @@ function cmdList(config, args) {
 function cmdExport(config, args) {
   const appContext = loadAppContext(args.appContext);
   const repoRoot = ensureRepoRoot(args, config);
+  assertRepoRoot(repoRoot, args);
   const outDir = resolve(process.cwd(), args.out);
   mkdirSync(outDir, { recursive: true });
 

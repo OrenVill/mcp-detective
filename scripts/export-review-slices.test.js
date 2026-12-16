@@ -9,10 +9,15 @@ import {
   loadConfig,
   resolveSliceEntries,
   materializeEntries,
+  isMcpDetectiveRepo,
 } from './export-review-slices.mjs';
 
 describe('export-review-slices', () => {
   const config = loadConfig();
+
+  it('isMcpDetectiveRepo recognizes this repository', () => {
+    expect(isMcpDetectiveRepo(process.cwd())).toBe(true);
+  });
 
   it('lists every slice with a unique id', () => {
     const ids = config.slices.map((s) => s.id);
