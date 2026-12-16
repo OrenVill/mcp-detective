@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { LlmConfig, LlmRequest } from '../types';
-import { openaiProvider, toOpenAiMessages } from './openai';
+import {
+  MAX_STREAM_TOOL_ARGUMENTS_CHARS,
+  openaiProvider,
+  parseOpenAiToolArgs,
+  toOpenAiMessages,
+  tryParseOpenAiProviderError,
+} from './openai';
 
 const config: LlmConfig = {
   id: 'l1',
@@ -175,23 +181,69 @@ describe('openaiProvider stream parsing', () => {
     expect(() => runParser('data: {oh no\ndata: [DONE]\n')).not.toThrow();
   });
 
-  it('throws when the provider returns a JSON error object instead of SSE', () => {
-    const body = '{"error":{"message":"Rate limit exceeded","type":"rate_limit"}}';
-    const parser = openaiProvider.createStreamParser();
-    expect(() => {
-      parser.push(body);
-      parser.end();
-    }).toThrow('Rate limit exceeded');
-  });
-
-  it('falls back to empty arguments when the model streams invalid JSON', () => {
+  it('emits an error when tool arguments are not valid JSON', () => {
     const events = runParser(
       'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"x","arguments":"{oops"}}]}}]}\n' +
         'data: [DONE]\n',
     );
-    expect(events.at(-1)).toMatchObject({
-      response: { toolCalls: [{ id: 'c1', name: 'x', args: {} }] },
+    expect(events.at(-1)).toEqual({
+      type: 'error',
+      message: 'Tool call arguments were not valid JSON',
     });
+  });
+
+  it('surfaces a plain JSON error body instead of an empty success', () => {
+    const events = runParser('{"error":{"message":"Rate limit exceeded"}}\n');
+    expect(events).toEqual([{ type: 'error', message: 'Rate limit exceeded' }]);
+  });
+
+  it('rejects tool argument streams that exceed the size cap', () => {
+    const parser = openaiProvider.createStreamParser();
+    const piece = 'a'.repeat(4096);
+    const line =
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"x","arguments":"' +
+      piece +
+      '"}}]}}]}\n';
+    const pushes = Math.ceil(MAX_STREAM_TOOL_ARGUMENTS_CHARS / piece.length) + 1;
+    let events: ReturnType<typeof parser.push> = [];
+    for (let i = 0; i < pushes; i++) {
+      events = parser.push(line);
+      if (events.some((event) => event.type === 'error')) break;
+    }
+    expect(events.at(-1)).toEqual({
+      type: 'error',
+      message: 'Tool call arguments exceeded the size limit',
+    });
+  });
+
+  it('does not emit incomplete tool calls missing a name', () => {
+    const events = runParser(
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1"}]}}]}\n' + 'data: [DONE]\n',
+    );
+    expect(events.at(-1)).toEqual({
+      type: 'final',
+      response: { text: '', toolCalls: [] },
+    });
+  });
+});
+
+describe('parseOpenAiToolArgs', () => {
+  it('parses a JSON object', () => {
+    expect(parseOpenAiToolArgs('{"limit":20}')).toEqual({ limit: 20 });
+  });
+
+  it('throws on invalid JSON', () => {
+    expect(() => parseOpenAiToolArgs('{nope')).toThrow(/not valid JSON/i);
+  });
+});
+
+describe('tryParseOpenAiProviderError', () => {
+  it('extracts the provider message', () => {
+    expect(tryParseOpenAiProviderError('{"error":{"message":"nope"}}')).toBe('nope');
+  });
+
+  it('returns null for SSE payloads', () => {
+    expect(tryParseOpenAiProviderError('data: {"choices":[]}')).toBeNull();
   });
 });
 

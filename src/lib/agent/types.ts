@@ -98,7 +98,8 @@ export interface LlmResponse {
 
 export type LlmStreamEvent =
   | { type: 'delta'; text: string }
-  | { type: 'final'; response: LlmResponse };
+  | { type: 'final'; response: LlmResponse }
+  | { type: 'error'; message: string };
 
 // --- Persisted signal ---
 

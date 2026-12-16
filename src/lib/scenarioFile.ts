@@ -1,10 +1,6 @@
 import { redactSensitiveValue } from './agent/sensitiveRedaction';
 import { isKeptSecret } from './secretFields';
-<<<<<<< HEAD
-import { stripDangerousKeys } from './safeJson';
-=======
 import { findUnsafeImportKeyPath, unsafeImportKeyMessage } from './jsonImportGuards';
->>>>>>> origin/cursor/sec-fix-import-export-fd03
 import type { Scenario, ScenarioStep } from './scenarioRunner';
 
 export const SCENARIO_FILE_FORMAT = 'mcp-detective-scenario' as const;
@@ -139,7 +135,7 @@ export function parseScenarioFileJson(
 ): { ok: true; file: ScenarioFileV1 } | { ok: false; error: ScenarioFileParseError } {
   let parsed: unknown;
   try {
-    parsed = stripDangerousKeys(JSON.parse(text) as unknown);
+    parsed = JSON.parse(text) as unknown;
   } catch (err) {
     return {
       ok: false,
